@@ -537,10 +537,14 @@ public class SubscriptionServiceImpl implements ISubscriptionService {
     // Helper methods
     
     private void simulatePaymentProcessing(Subscription subscription, String paymentMethodId) {
-        // In a real implementation, this would integrate with Stripe/Paystack
-        // For now, we'll just activate the subscription
-        subscription.activate();
-        subscriptionRepository.save(subscription);
+        // Commission follows the plan, so a paid plan must never activate without a confirmed payment.
+        // Only free plans activate here; paid plans stay PENDING until a real payment confirms them.
+        if (subscription.getPrice() == null || subscription.getPrice().signum() == 0) {
+            subscription.activate();
+            subscriptionRepository.save(subscription);
+            return;
+        }
+        throw new IllegalStateException("Paid plans can't be bought online yet");
     }
     
     private boolean simulatePaymentCharge(Subscription subscription) {
