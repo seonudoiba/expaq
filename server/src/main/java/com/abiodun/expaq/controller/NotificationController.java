@@ -1,5 +1,7 @@
 package com.abiodun.expaq.controller;
 
+import com.abiodun.expaq.model.ExpaqUserDetails;
+
 import com.abiodun.expaq.dto.NotificationDTO;
 import com.abiodun.expaq.model.NotificationType;
 import com.abiodun.expaq.service.INotificationService;
@@ -26,40 +28,40 @@ public class NotificationController {
 
     @GetMapping
     public ResponseEntity<Page<NotificationDTO>> getNotifications(
-            @AuthenticationPrincipal UserDetails userDetails,
+            @AuthenticationPrincipal ExpaqUserDetails userDetails,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+        UUID userId = userDetails.getId();
         return ResponseEntity.ok(notificationService.getUserNotifications(userId, PageRequest.of(page, size)));
     }
 
     @GetMapping("/unread")
     public ResponseEntity<List<NotificationDTO>> getUnreadNotifications(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+            @AuthenticationPrincipal ExpaqUserDetails userDetails) {
+        UUID userId = userDetails.getId();
         return ResponseEntity.ok(notificationService.getUnreadNotifications(userId));
     }
 
     @GetMapping("/unread/count")
     public ResponseEntity<Long> getUnreadNotificationCount(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+            @AuthenticationPrincipal ExpaqUserDetails userDetails) {
+        UUID userId = userDetails.getId();
         return ResponseEntity.ok(notificationService.getUnreadNotificationCount(userId));
     }
 
     @PostMapping("/{id}/read")
     public ResponseEntity<Void> markAsRead(
             @PathVariable UUID id,
-            @AuthenticationPrincipal UserDetails userDetails) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+            @AuthenticationPrincipal ExpaqUserDetails userDetails) {
+        UUID userId = userDetails.getId();
         notificationService.markNotificationAsRead(id, userId);
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/read-all")
     public ResponseEntity<Void> markAllAsRead(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+            @AuthenticationPrincipal ExpaqUserDetails userDetails) {
+        UUID userId = userDetails.getId();
         notificationService.markAllNotificationsAsRead(userId);
         return ResponseEntity.ok().build();
     }
@@ -67,16 +69,16 @@ public class NotificationController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteNotification(
             @PathVariable UUID id,
-            @AuthenticationPrincipal UserDetails userDetails) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+            @AuthenticationPrincipal ExpaqUserDetails userDetails) {
+        UUID userId = userDetails.getId();
         notificationService.deleteNotification(id, userId);
         return ResponseEntity.ok().build();
     }
 
     @DeleteMapping
     public ResponseEntity<Void> deleteAllNotifications(
-            @AuthenticationPrincipal UserDetails userDetails) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+            @AuthenticationPrincipal ExpaqUserDetails userDetails) {
+        UUID userId = userDetails.getId();
         notificationService.deleteAllNotifications(userId);
         return ResponseEntity.ok().build();
     }
@@ -85,8 +87,8 @@ public class NotificationController {
     public ResponseEntity<Void> updateNotificationPreferences(
             @PathVariable NotificationType type,
             @RequestParam boolean enabled,
-            @AuthenticationPrincipal UserDetails userDetails) {
-        UUID userId = UUID.fromString(userDetails.getUsername());
+            @AuthenticationPrincipal ExpaqUserDetails userDetails) {
+        UUID userId = userDetails.getId();
         notificationService.updateNotificationPreferences(userId, type, enabled);
         return ResponseEntity.ok().build();
     }

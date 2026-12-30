@@ -17,6 +17,12 @@ public interface IPaymentService {
     List<PaymentDTO> getBookingPayments(UUID bookingId);
     PaymentDTO updatePaymentStatus(UUID paymentId, PaymentStatus status, String transactionId);
     PaymentDTO processRefund(UUID paymentId, String reason);
+
+    /** Mark the payment with this provider reference completed (after verifying with the provider). Safe to call twice. */
+    PaymentDTO confirmPaymentByReference(String providerReference, String transactionId);
+
+    /** Mark a still-pending payment with this provider reference as failed. */
+    void failPaymentByReference(String providerReference, String reason);
     List<PaymentDTO> getPaymentsByDateRange(UUID userId, LocalDateTime startDate, LocalDateTime endDate);
     Page<PaymentDTO> getUserPaymentsPaginated(UUID userId, Pageable pageable);
     BigDecimal getTotalAmountByUserAndStatus(UUID userId, PaymentStatus status);

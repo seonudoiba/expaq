@@ -8,6 +8,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { activityService } from "@/services/services";
 import { useAuthStore } from "@/lib/store/auth";
 import { Activity } from "@/types/activity";
+import Link from "next/link";
+import { commissionService, formatNaira, formatRate, HostCommissionSummary } from "@/services/commission-service";
 // import type { Activity } from "@/types";
 
 export default function HostDashboard() {
@@ -16,6 +18,7 @@ export default function HostDashboard() {
   const { toast } = useToast();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [earnings, setEarnings] = useState<HostCommissionSummary | null>(null);
 
   useEffect(() => {
     if (!user || !user.id) {
@@ -42,6 +45,8 @@ export default function HostDashboard() {
     };
 
     fetchHostData();
+    // earnings are optional on this page; the tiles show "--" if they fail to load
+    commissionService.getHostSummary().then(setEarnings).catch(() => setEarnings(null));
   }, [user, router, toast]);
 
   const handleDeleteActivity = async (activityId: string) => {
@@ -77,64 +82,46 @@ export default function HostDashboard() {
           <CardTitle>Host Dashboard</CardTitle>
         </CardHeader>
         <CardContent>
-          {/* Quick metrics summary */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+          {/* Quick metrics: real numbers only */}
+          <div className="grid grid-cols-1 gap-4 mb-8 sm:grid-cols-2 lg:grid-cols-4">
             <Card>
               <CardHeader className="py-4 px-6">
-                <CardTitle className="text-sm font-medium">
-                  Total Bookings
-                </CardTitle>
+                <CardTitle className="text-sm font-medium">Activities</CardTitle>
               </CardHeader>
               <CardContent className="py-2 px-6">
-                <div className="text-2xl font-bold">
-                  {isLoading ? "--" : activities.length * 14}
-                </div>
+                <div className="text-2xl font-bold">{isLoading ? "--" : activities.length}</div>
+                <p className="text-xs text-muted-foreground">Listed by you</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="py-4 px-6">
+                <CardTitle className="text-sm font-medium">Available to withdraw</CardTitle>
+              </CardHeader>
+              <CardContent className="py-2 px-6">
+                <div className="text-2xl font-bold">{earnings ? formatNaira(earnings.availableBalance) : "--"}</div>
+                <Link href="/host/earnings" className="text-xs text-muted-foreground underline underline-offset-4">
+                  Go to earnings
+                </Link>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="py-4 px-6">
+                <CardTitle className="text-sm font-medium">Earned to date</CardTitle>
+              </CardHeader>
+              <CardContent className="py-2 px-6">
+                <div className="text-2xl font-bold">{earnings ? formatNaira(earnings.totalEarnings) : "--"}</div>
                 <p className="text-xs text-muted-foreground">
-                  +8 from last month
+                  {earnings ? `From ${earnings.totalCommissions} completed booking${earnings.totalCommissions === 1 ? "" : "s"}` : "After commission"}
                 </p>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="py-4 px-6">
-                <CardTitle className="text-sm font-medium">
-                  Total Revenue
-                </CardTitle>
+                <CardTitle className="text-sm font-medium">Commission</CardTitle>
               </CardHeader>
               <CardContent className="py-2 px-6">
-                <div className="text-2xl font-bold">
-                  ${isLoading ? "--" : activities.length * 2456}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  +$842 from last month
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="py-4 px-6">
-                <CardTitle className="text-sm font-medium">
-                  Average Rating
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="py-2 px-6">
-                <div className="text-2xl font-bold">
-                  {isLoading ? "--" : "4.7"}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Based on {activities.length * 8} reviews
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="py-4 px-6">
-                <CardTitle className="text-sm font-medium">
-                  Upcoming Bookings
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="py-2 px-6">
-                <div className="text-2xl font-bold">
-                  {isLoading ? "--" : activities.length * 3}
-                </div>
-                <p className="text-xs text-muted-foreground">Next 7 days</p>
+                <div className="text-2xl font-bold">{earnings ? formatRate(earnings.commissionRate) : "--"}</div>
+                <p className="text-xs text-muted-foreground">{earnings ? `${earnings.planName} plan` : "Set by your plan"}</p>
               </CardContent>
             </Card>
           </div>

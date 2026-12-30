@@ -1,9 +1,12 @@
 package com.abiodun.expaq.controller;
 
+import com.abiodun.expaq.dto.CommissionDTO;
+import com.abiodun.expaq.dto.WithdrawalDTO;
 import com.abiodun.expaq.model.Commission;
 import com.abiodun.expaq.model.ExpaqUserDetails;
+import com.abiodun.expaq.model.Withdrawal;
 import com.abiodun.expaq.repository.CommissionRepository;
-import com.abiodun.expaq.service.ICommissionService;
+import com.abiodun.expaq.service.CommissionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -13,264 +16,195 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Commission and payouts. Hosts see their earnings and request withdrawals;
+ * admins see platform commission and pay or reject withdrawals.
+ */
 @RestController
 @RequestMapping("/api/commissions")
 @RequiredArgsConstructor
 @Slf4j
-@Tag(name = "Commission", description = "Commission management and tracking")
+@Tag(name = "Commission", description = "Commission, host earnings and payouts")
 public class CommissionController {
 
-    private final ICommissionService commissionService;
+    private final CommissionService commissionService;
     private final CommissionRepository commissionRepository;
 
+    // ------------------------------------------------------------------ host
+
     @GetMapping("/host")
-    @Operation(summary = "Get commissions for current host")
+    @Operation(summary = "Commissions on the current host's bookings")
     @PreAuthorize("hasRole('HOST')")
-    public ResponseEntity<Page<Commission>> getHostCommissions(
+    public ResponseEntity<Page<CommissionDTO>> getHostCommissions(
+            @AuthenticationPrincipal ExpaqUserDetails user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String status) {
-        
-        try {
-            ExpaqUserDetails userDetails = (ExpaqUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-            UUID hostId = userDetails.getId();
-            
-            Pageable pageable = PageRequest.of(page, size);
-            Page<Commission> commissions;
-            
-            if (status != null && !status.isEmpty()) {
-                Commission.CommissionStatus commissionStatus = Commission.CommissionStatus.valueOf(status.toUpperCase());
-                commissions = commissionRepository.findByHostIdAndStatus(hostId, commissionStatus, pageable);
-            } else {
-                commissions = commissionRepository.findByHostIdOrderByCreatedAtDesc(hostId, pageable);
-            }
-            
-            return ResponseEntity.ok(commissions);
-            
-        } catch (Exception e) {
-            log.error("Error fetching host commissions: {}", e.getMessage());
-            return ResponseEntity.ok(Page.empty());
-        }
+        Pageable pageable = PageRequest.of(page, Math.min(size, 100));
+        Page<Commission> commissions = status != null && !status.isBlank()
+                ? commissionRepository.findByHostIdAndStatus(user.getId(), parseStatus(status), pageable)
+                : commissionRepository.findByHostIdOrderByCreatedAtDesc(user.getId(), pageable);
+        return ResponseEntity.ok(commissions.map(CommissionDTO::from));
     }
 
     @GetMapping("/host/summary")
-    @Operation(summary = "Get commission summary for current host")
+    @Operation(summary = "Current host's balance, payouts and commission rate")
     @PreAuthorize("hasRole('HOST')")
-    public ResponseEntity<Map<String, Object>> getHostCommissionSummary() {
-        try {
-            ExpaqUserDetails userDetails = (ExpaqUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-            UUID hostId = userDetails.getId();
-            
-            Map<String, Object> summary = commissionService.getHostCommissionSummary(hostId);
-            return ResponseEntity.ok(summary);
-            
-        } catch (Exception e) {
-            log.error("Error fetching host commission summary: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of());
-        }
-    }
-
-    @GetMapping("/admin/all")
-    @Operation(summary = "Get all commissions (admin only)")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Page<Commission>> getAllCommissions(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String hostId) {
-        
-        try {
-            Pageable pageable = PageRequest.of(page, size);
-            Page<Commission> commissions;
-            
-            if (hostId != null && !hostId.isEmpty()) {
-                UUID hostUuid = UUID.fromString(hostId);
-                if (status != null && !status.isEmpty()) {
-                    Commission.CommissionStatus commissionStatus = Commission.CommissionStatus.valueOf(status.toUpperCase());
-                    commissions = commissionRepository.findByHostIdAndStatus(hostUuid, commissionStatus, pageable);
-                } else {
-                    commissions = commissionRepository.findByHostIdOrderByCreatedAtDesc(hostUuid, pageable);
-                }
-            } else if (status != null && !status.isEmpty()) {
-                Commission.CommissionStatus commissionStatus = Commission.CommissionStatus.valueOf(status.toUpperCase());
-                commissions = commissionRepository.findByStatusOrderByCreatedAtDesc(commissionStatus, pageable);
-            } else {
-                commissions = commissionRepository.findAllByOrderByCreatedAtDesc(pageable);
-            }
-            
-            return ResponseEntity.ok(commissions);
-            
-        } catch (Exception e) {
-            log.error("Error fetching all commissions: {}", e.getMessage());
-            return ResponseEntity.ok(Page.empty());
-        }
-    }
-
-    @GetMapping("/admin/summary")
-    @Operation(summary = "Get platform commission summary (admin only)")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Map<String, Object>> getPlatformCommissionSummary(
-            @RequestParam(required = false) String period) {
-        
-        try {
-            Map<String, Object> summary = commissionService.getPlatformCommissionSummary(period);
-            return ResponseEntity.ok(summary);
-            
-        } catch (Exception e) {
-            log.error("Error fetching platform commission summary: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of());
-        }
-    }
-
-    @PostMapping("/process/{bookingId}")
-    @Operation(summary = "Process commission for a booking (admin only)")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<String> processCommission(@PathVariable UUID bookingId) {
-        try {
-            commissionService.processCommissionForBooking(bookingId);
-            return ResponseEntity.ok("Commission processed successfully");
-            
-        } catch (Exception e) {
-            log.error("Error processing commission: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Failed to process commission: " + e.getMessage());
-        }
-    }
-
-    @PostMapping("/admin/payout/{commissionId}")
-    @Operation(summary = "Mark commission as paid out (admin only)")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<String> markAsPaidOut(@PathVariable UUID commissionId) {
-        try {
-            commissionService.markCommissionAsPaid(commissionId);
-            return ResponseEntity.ok("Commission marked as paid out");
-            
-        } catch (Exception e) {
-            log.error("Error marking commission as paid: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Failed to mark commission as paid: " + e.getMessage());
-        }
-    }
-
-    @PostMapping("/admin/bulk-payout")
-    @Operation(summary = "Process bulk payout for multiple commissions (admin only)")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<String> processBulkPayout(@RequestBody List<UUID> commissionIds) {
-        try {
-            int processedCount = commissionService.processBulkPayout(commissionIds);
-            return ResponseEntity.ok(String.format("Processed payout for %d commissions", processedCount));
-            
-        } catch (Exception e) {
-            log.error("Error processing bulk payout: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Failed to process bulk payout: " + e.getMessage());
-        }
-    }
-
-    @GetMapping("/rates")
-    @Operation(summary = "Get current commission rates")
-    public ResponseEntity<Map<String, BigDecimal>> getCommissionRates() {
-        try {
-            Map<String, BigDecimal> rates = commissionService.getCommissionRates();
-            return ResponseEntity.ok(rates);
-            
-        } catch (Exception e) {
-            log.error("Error fetching commission rates: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of());
-        }
-    }
-
-    @PostMapping("/admin/rates")
-    @Operation(summary = "Update commission rates (admin only)")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<String> updateCommissionRates(@RequestBody Map<String, BigDecimal> rates) {
-        try {
-            commissionService.updateCommissionRates(rates);
-            return ResponseEntity.ok("Commission rates updated successfully");
-            
-        } catch (Exception e) {
-            log.error("Error updating commission rates: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Failed to update commission rates: " + e.getMessage());
-        }
-    }
-
-    @GetMapping("/admin/analytics")
-    @Operation(summary = "Get commission analytics (admin only)")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Map<String, Object>> getCommissionAnalytics(
-            @RequestParam(required = false) String period,
-            @RequestParam(required = false) String groupBy) {
-        
-        try {
-            Map<String, Object> analytics = commissionService.getCommissionAnalytics(period, groupBy);
-            return ResponseEntity.ok(analytics);
-            
-        } catch (Exception e) {
-            log.error("Error fetching commission analytics: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of());
-        }
+    public ResponseEntity<Map<String, Object>> getHostCommissionSummary(@AuthenticationPrincipal ExpaqUserDetails user) {
+        return ResponseEntity.ok(commissionService.getHostCommissionSummary(user.getId()));
     }
 
     @GetMapping("/host/earnings")
-    @Operation(summary = "Get host earnings breakdown")
+    @Operation(summary = "Current host's earnings for a period (week, month, year)")
     @PreAuthorize("hasRole('HOST')")
     public ResponseEntity<Map<String, Object>> getHostEarnings(
+            @AuthenticationPrincipal ExpaqUserDetails user,
             @RequestParam(required = false) String period) {
-        
-        try {
-            ExpaqUserDetails userDetails = (ExpaqUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-            UUID hostId = userDetails.getId();
-            
-            Map<String, Object> earnings = commissionService.getHostEarnings(hostId, period);
-            return ResponseEntity.ok(earnings);
-            
-        } catch (Exception e) {
-            log.error("Error fetching host earnings: {}", e.getMessage());
-            return ResponseEntity.ok(Map.of());
-        }
+        return ResponseEntity.ok(commissionService.getHostEarnings(user.getId(), period));
     }
 
     @PostMapping("/host/withdraw-request")
-    @Operation(summary = "Create withdrawal request for host")
+    @Operation(summary = "Withdraw all available earnings")
     @PreAuthorize("hasRole('HOST')")
-    public ResponseEntity<String> createWithdrawalRequest(@RequestBody Map<String, Object> request) {
-        try {
-            ExpaqUserDetails userDetails = (ExpaqUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-            UUID hostId = userDetails.getId();
-            
-            BigDecimal amount = new BigDecimal(request.get("amount").toString());
-            String method = request.get("method").toString();
-            String details = request.get("details").toString();
-            
-            commissionService.createWithdrawalRequest(hostId, amount, method, details);
-            return ResponseEntity.ok("Withdrawal request created successfully");
-            
-        } catch (Exception e) {
-            log.error("Error creating withdrawal request: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Failed to create withdrawal request: " + e.getMessage());
-        }
+    public ResponseEntity<WithdrawalDTO> createWithdrawalRequest(
+            @AuthenticationPrincipal ExpaqUserDetails user,
+            @RequestBody WithdrawalRequest request) {
+        return ResponseEntity.ok(commissionService.createWithdrawalRequest(user.getId(), request.method(), request.details()));
     }
 
     @GetMapping("/host/withdrawals")
-    @Operation(summary = "Get host withdrawal history")
+    @Operation(summary = "Current host's withdrawal history")
     @PreAuthorize("hasRole('HOST')")
-    public ResponseEntity<List<Map<String, Object>>> getHostWithdrawals() {
+    public ResponseEntity<List<WithdrawalDTO>> getHostWithdrawals(@AuthenticationPrincipal ExpaqUserDetails user) {
+        return ResponseEntity.ok(commissionService.getHostWithdrawals(user.getId()));
+    }
+
+    // ---------------------------------------------------------------- public
+
+    @GetMapping("/rates")
+    @Operation(summary = "Commission rate for each subscription plan")
+    public ResponseEntity<Map<String, BigDecimal>> getCommissionRates() {
+        return ResponseEntity.ok(commissionService.getCommissionRates());
+    }
+
+    // ----------------------------------------------------------------- admin
+
+    @GetMapping("/admin/all")
+    @Operation(summary = "All commissions (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Page<CommissionDTO>> getAllCommissions(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID hostId) {
+        Pageable pageable = PageRequest.of(page, Math.min(size, 100));
+        boolean byStatus = status != null && !status.isBlank();
+        Page<Commission> commissions;
+        if (hostId != null) {
+            commissions = byStatus
+                    ? commissionRepository.findByHostIdAndStatus(hostId, parseStatus(status), pageable)
+                    : commissionRepository.findByHostIdOrderByCreatedAtDesc(hostId, pageable);
+        } else {
+            commissions = byStatus
+                    ? commissionRepository.findByStatusOrderByCreatedAtDesc(parseStatus(status), pageable)
+                    : commissionRepository.findAllByOrderByCreatedAtDesc(pageable);
+        }
+        return ResponseEntity.ok(commissions.map(CommissionDTO::from));
+    }
+
+    @GetMapping("/admin/summary")
+    @Operation(summary = "Platform commission summary (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<String, Object>> getPlatformCommissionSummary(@RequestParam(required = false) String period) {
+        return ResponseEntity.ok(commissionService.getPlatformCommissionSummary(period));
+    }
+
+    @GetMapping("/admin/analytics")
+    @Operation(summary = "Commission analytics (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<String, Object>> getCommissionAnalytics(@RequestParam(required = false) String period) {
+        return ResponseEntity.ok(commissionService.getCommissionAnalytics(period));
+    }
+
+    @PostMapping("/process/{bookingId}")
+    @Operation(summary = "Create the commission for a completed booking by hand (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<CommissionDTO> processCommission(@PathVariable UUID bookingId) {
+        return ResponseEntity.ok(CommissionDTO.from(commissionService.processBookingCommission(bookingId)));
+    }
+
+    @GetMapping("/admin/withdrawals")
+    @Operation(summary = "Withdrawals, optionally by status: PENDING, PAID, REJECTED (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<WithdrawalDTO>> getWithdrawals(@RequestParam(required = false) String status) {
+        Withdrawal.WithdrawalStatus parsed = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                parsed = Withdrawal.WithdrawalStatus.valueOf(status.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Unknown withdrawal status: " + status);
+            }
+        }
+        return ResponseEntity.ok(commissionService.getWithdrawals(parsed));
+    }
+
+    @PostMapping("/admin/withdrawals/{withdrawalId}/pay")
+    @Operation(summary = "Record that a withdrawal was paid, with the transfer reference (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<WithdrawalDTO> markWithdrawalPaid(@PathVariable UUID withdrawalId, @RequestBody PayRequest request) {
+        return ResponseEntity.ok(commissionService.markWithdrawalPaid(withdrawalId, request.reference()));
+    }
+
+    @PostMapping("/admin/withdrawals/{withdrawalId}/reject")
+    @Operation(summary = "Reject a withdrawal; its earnings become available again (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<WithdrawalDTO> rejectWithdrawal(@PathVariable UUID withdrawalId, @RequestBody RejectRequest request) {
+        return ResponseEntity.ok(commissionService.rejectWithdrawal(withdrawalId, request.reason()));
+    }
+
+    @PostMapping("/admin/{commissionId}/dispute")
+    @Operation(summary = "Put a commission in dispute (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> disputeCommission(@PathVariable UUID commissionId, @RequestBody RejectRequest request) {
+        commissionService.disputeCommission(commissionId, request.reason());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/admin/{commissionId}/resolve")
+    @Operation(summary = "Resolve a disputed commission (admin)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> resolveDispute(@PathVariable UUID commissionId, @RequestBody RejectRequest request) {
+        commissionService.resolveDisputedCommission(commissionId, request.reason());
+        return ResponseEntity.noContent().build();
+    }
+
+    // ----------------------------------------------------------------- errors
+
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
+    public ResponseEntity<Map<String, String>> handleBadRequest(RuntimeException e) {
+        log.warn("Commission request rejected: {}", e.getMessage());
+        return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+    }
+
+    private static Commission.CommissionStatus parseStatus(String status) {
         try {
-            ExpaqUserDetails userDetails = (ExpaqUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-            UUID hostId = userDetails.getId();
-            
-            List<Map<String, Object>> withdrawals = commissionService.getHostWithdrawals(hostId);
-            return ResponseEntity.ok(withdrawals);
-            
-        } catch (Exception e) {
-            log.error("Error fetching host withdrawals: {}", e.getMessage());
-            return ResponseEntity.ok(List.of());
+            return Commission.CommissionStatus.valueOf(status.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unknown commission status: " + status);
         }
     }
+
+    public record WithdrawalRequest(String method, String details) {}
+
+    public record PayRequest(String reference) {}
+
+    public record RejectRequest(String reason) {}
 }

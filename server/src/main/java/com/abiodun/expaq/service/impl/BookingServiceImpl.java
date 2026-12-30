@@ -82,14 +82,16 @@ public class BookingServiceImpl implements IBookingService {
             throw new RuntimeException("Unauthorized to cancel this booking");
         }
 
-        // Cancel booking
+        if (booking.getStatus() == Booking.BookingStatus.COMPLETED
+                || booking.getStatus() == Booking.BookingStatus.CANCELLED
+                || booking.getStatus() == Booking.BookingStatus.REFUNDED) {
+            throw new IllegalStateException("A " + booking.getStatus().name().toLowerCase() + " booking cannot be cancelled");
+        }
+
+        // A cancelled booking no longer holds places on the activity.
+        // A paid booking is refunded separately through the payment refund.
         booking.cancel(reason);
         bookingRepository.save(booking);
-
-        // Update activity's booked capacity
-        Activity activity = booking.getActivity();
-        activity.cancelBooking(booking);
-        activityRepository.save(activity);
     }
 
     @Override

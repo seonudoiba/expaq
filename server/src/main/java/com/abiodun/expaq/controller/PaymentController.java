@@ -80,6 +80,7 @@ public class PaymentController {
     }
 
     @PutMapping("/{paymentId}/status")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> updatePaymentStatus(
             @PathVariable UUID paymentId,
             @RequestParam PaymentStatus status,
@@ -143,41 +144,35 @@ public class PaymentController {
     }
 
     @GetMapping("/paystack/callback")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<?> handlePaystackCallback(
             @RequestParam("reference") String reference,
-            @RequestParam("trxref") String transactionReference,
+            @RequestParam(value = "trxref", required = false) String transactionReference,
             jakarta.servlet.http.HttpServletRequest request) {
-        try {
-            PaymentDTO payment = paymentService.updatePaymentStatus(
-                UUID.fromString(reference),
-                PaymentStatus.COMPLETED,
-                transactionReference
-            );
-            return ResponseEntity.ok("Payment processed successfully");
-        } catch (Exception e) {
-            log.error("Error processing Paystack callback", e);
-            return ResponseEntity.badRequest()
-                    .body(ErrorResponse.builder(e, HttpStatus.BAD_REQUEST, request.getRequestURI())
-                            .build());
-        }
+        return verifyPayment(reference, transactionReference, request);
     }
 
+    /**
+     * Called by the payments/verify page after Paystack redirects the seeker back.
+     * Safe to expose: the payment is only completed if Paystack confirms the charge succeeded.
+     */
     @GetMapping("/verify")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> verifyPayment(
             @RequestParam("reference") String reference,
-            @RequestParam("trxref") String trxref,
+            @RequestParam(value = "trxref", required = false) String trxref,
             jakarta.servlet.http.HttpServletRequest request) {
         try {
-            log.info("Verifying payment with reference: {}, trxref: {}", reference, trxref);
-            PaymentDTO payment = paymentService.updatePaymentStatus(
-                    fromPaymentProviderReference(reference),
-                PaymentStatus.COMPLETED,
-                trxref
-            );
+            log.info("Verifying payment with reference: {}", reference);
+            PaymentDTO payment = paymentService.confirmPaymentByReference(reference, trxref != null ? trxref : reference);
             return ResponseEntity.ok(payment);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            log.warn("Payment {} not verified: {}", reference, e.getMessage());
+            return ResponseEntity.badRequest()
+                    .body(ErrorResponse.builder(e, HttpStatus.BAD_REQUEST, request.getRequestURI())
+                            .build());
         } catch (Exception e) {
-            log.error("Error verifying payment with reference: {}, trxref: {}", reference, trxref, e);
+            log.error("Error verifying payment with reference: {}", reference, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ErrorResponse.builder(e, HttpStatus.INTERNAL_SERVER_ERROR, request.getRequestURI())
                             .build());
@@ -191,14 +186,5 @@ public class PaymentController {
             return userDetails.getId();
         }
         throw new UnauthorizedException("User not authenticated");
-    }
-    private UUID fromPaymentProviderReference(String reference) {
-        try {
-            Payment payment = paymentRepository.findByPaymentProviderReference(reference);
-            return payment.getId();
-        } catch (IllegalArgumentException e) {
-            log.error("Invalid payment reference format: {}", reference, e);
-            throw new IllegalArgumentException("Invalid payment reference format");
-        }
     }
 }

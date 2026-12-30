@@ -184,10 +184,7 @@ export const adminNavItems: NavItem[] = [
     name: "User Management",
     subItems: [
       { name: "All Users", path: "/admin/users", pro: false },
-      { name: "Guests", path: "/admin/users/guests", pro: false },
       { name: "Hosts", path: "/admin/users/hosts", pro: false },
-      { name: "Admins", path: "/admin/users/admins", pro: false },
-      { name: "Verification", path: "/admin/users/verification", pro: false },
     ],
   },
   {
@@ -195,9 +192,6 @@ export const adminNavItems: NavItem[] = [
     name: "Activities",
     subItems: [
       { name: "All Activities", path: "/admin/activities", pro: false },
-      { name: "Categories", path: "/admin/activities/categories", pro: false },
-      { name: "Featured", path: "/admin/activities/featured", pro: false },
-      { name: "Pending Review", path: "/admin/activities/pending", pro: false },
     ],
   },
   {
@@ -212,18 +206,15 @@ export const adminNavItems: NavItem[] = [
     icon: <PaymentsIcon />,
     name: "Payments",
     subItems: [
-      { name: "Transactions", path: "/admin/payments/transactions", pro: false },
-      { name: "Refunds", path: "/admin/payments/refunds", pro: false },
-      { name: "Payouts", path: "/admin/payments/payouts", pro: false },
+      { name: "All Payments", path: "/admin/payments", pro: false },
+      { name: "Host Payouts", path: "/admin/payments/payouts", pro: false, new: true },
     ],
   },  {
     icon: <ReportsIcon />,
     name: "Analytics",
     subItems: [
       { name: "Platform Overview", path: "/admin/analytics/overview", pro: false },
-      { name: "User Growth", path: "/admin/analytics/users", pro: false },
       { name: "Revenue", path: "/admin/analytics/revenue", pro: false },
-      { name: "Activity Trends", path: "/admin/analytics/activities", pro: false },
     ],
   },
   {
@@ -231,15 +222,12 @@ export const adminNavItems: NavItem[] = [
     name: "Moderation",
     subItems: [
       { name: "User Activity", path: "/admin/moderation/user-activity", pro: false },
-      { name: "Reported Content", path: "/admin/moderation/reported-content", pro: false },
-      { name: "Content Filters", path: "/admin/moderation/content-filters", pro: false },
     ],
   },
   {    icon: <SettingsIcon />,
     name: "Settings",
     subItems: [
       { name: "General", path: "/admin/settings/general", pro: false },
-      { name: "Appearance", path: "/admin/settings/appearance", pro: false },
       { name: "Fees & Commission", path: "/admin/settings/fees", pro: false },
       { name: "Email Templates", path: "/admin/settings/emails", pro: false },
     ],
