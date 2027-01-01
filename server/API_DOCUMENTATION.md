@@ -227,6 +227,55 @@ Query Parameters:
 ```
 Response: `User`
 
+### Commission and payouts
+
+Commission is taken from each booking when it completes. The rate is set by the host's subscription plan:
+Basic 10%, Premium 8%, Professional 6%, Enterprise 4% (no active plan = 10%).
+
+A scheduled job runs every 15 minutes. It marks `CONFIRMED` bookings whose end time has passed as `COMPLETED`
+and creates their commission, which makes the host's earnings available to withdraw.
+
+A withdrawal claims all of the host's available earnings. A host can have one pending withdrawal at a time.
+An admin sends the bank transfer, then records it as paid with the transfer reference, or rejects it with a reason.
+A rejected withdrawal's earnings become available again.
+
+| Method | Path | Who | Body |
+| --- | --- | --- | --- |
+| GET | `/api/commissions/rates` | Public | Rate per plan |
+| GET | `/api/commissions/host/summary` | HOST | Balance, payouts, plan and rate |
+| GET | `/api/commissions/host?page&size&status` | HOST | Page of `CommissionDTO` |
+| POST | `/api/commissions/host/withdraw-request` | HOST | `{ "method": "BANK_TRANSFER", "details": "..." }` |
+| GET | `/api/commissions/host/withdrawals` | HOST | List of `WithdrawalDTO` |
+| GET | `/api/commissions/admin/withdrawals?status=PENDING` | ADMIN | List of `WithdrawalDTO` |
+| POST | `/api/commissions/admin/withdrawals/{id}/pay` | ADMIN | `{ "reference": "..." }` |
+| POST | `/api/commissions/admin/withdrawals/{id}/reject` | ADMIN | `{ "reason": "..." }` |
+| POST | `/api/commissions/process/{bookingId}` | ADMIN | Creates a missing commission by hand |
+
+Rule violations (for example, nothing to withdraw) return `400` with `{ "message": "..." }`.
+
+### Payments
+
+- `GET /api/payments/verify?reference=...` is called by the payments/verify page after Paystack redirects back.
+  It completes the payment and confirms the booking only if Paystack confirms the charge succeeded. Repeating it is safe.
+- `PUT /api/payments/{id}/status` is ADMIN only.
+- `POST /api/payments/{id}/refund?reason=...` (ADMIN) refunds through the provider, marks the booking `REFUNDED`,
+  and cancels the commission (or puts it on hold if it was already withdrawn).
+
+### Payment webhooks (public, signature-checked)
+
+| Provider | URL to configure in the provider dashboard | Check |
+| --- | --- | --- |
+| Paystack | `{APP_BASE_URL}/api/webhooks/paystack` | HMAC-SHA512 of the raw body with `paystack.secret-key` |
+| Stripe | `{APP_BASE_URL}/api/webhooks/stripe` | Stripe signature with `payment.webhook.secret` |
+
+Payments are matched by the provider's reference. A bad signature gets `401`; unknown events or references get `200`.
+
+### Notifications
+
+`GET /api/notifications?page&size`, `GET /api/notifications/unread/count`, `POST /api/notifications/{id}/read`,
+`POST /api/notifications/read-all`, `DELETE /api/notifications/{id}`, `DELETE /api/notifications`.
+Sent automatically for: booking confirmed (seeker and host), refund issued, earnings available, payout sent, withdrawal rejected.
+
 ## Data Types
 
 ### ActivityDTO

@@ -34,6 +34,8 @@ export const config = {
     '/activities/upload-image/:path*',
     '/profile/:path*',
     '/admin/:path*',
+    '/host/:path*',
+    '/notifications',
     '/login',
     '/register',
     '/forgot-password',

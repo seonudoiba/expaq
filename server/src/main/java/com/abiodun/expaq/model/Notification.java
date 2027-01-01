@@ -2,7 +2,8 @@ package com.abiodun.expaq.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import org.hibernate.annotations.Type;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -29,6 +30,8 @@ public class Notification {
     @Column(nullable = false)
     private NotificationType type;
 
+    // Stored as JSON (e.g. {"bookingId": "..."}); needs an explicit JSON mapping for jsonb
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private Object data;
 

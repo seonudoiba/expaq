@@ -31,7 +31,6 @@ function PaymentVerificationContent() {
   // Get params from URL
   const trxref = searchParams.get("trxref") || "";
   const reference = searchParams.get("reference") || "";
-  const paymentId = searchParams.get("paymentId") || "";
   const bookingId = searchParams.get("bookingId") || "";
 
   useEffect(() => {
@@ -42,18 +41,12 @@ function PaymentVerificationContent() {
           throw new Error("Missing transaction reference parameters");
         }
 
-        // Call our backend to verify the payment with Paystack
+        // The backend checks the charge with Paystack and, if it succeeded,
+        // completes the payment and confirms the booking. Nothing else to call.
         const paystackVerification = await bookingService.verifyPaystackPayment(trxref, reference);
-        
+
         if (!paystackVerification || paystackVerification.status !== "COMPLETED") {
           throw new Error("Payment verification with payment provider failed");
-        }
-
-        // Now update our internal payment status in the database
-        if (paymentId) {
-          await bookingService.verifyPayment(paymentId);
-        } else {
-          console.warn("PaymentId not provided, skipping internal status update");
         }
 
         setIsSuccess(true);
@@ -77,7 +70,7 @@ function PaymentVerificationContent() {
     };
 
     verifyPayment();
-  }, [trxref, reference, paymentId, toast]);
+  }, [trxref, reference, toast]);
 
   if (isVerifying) {
     return (

@@ -62,7 +62,7 @@ export const bookingService = {
     return response.data;
   },
   verifyPaystackPayment: async (trxref: string, reference: string): Promise<PaymentResponse> => {
-    const response = await apiClient.get<PaymentResponse>(`/api/payments/verify?trxref=${trxref}&reference=${reference}`);
+    const response = await apiClient.get<PaymentResponse>(`/api/payments/verify?trxref=${encodeURIComponent(trxref)}&reference=${encodeURIComponent(reference)}`);
     console.log("Paystack verification response:", response.data);
     return response.data;
   }

@@ -113,23 +113,37 @@ public class Activity {
 
 
     // Methods for booking management
-    public boolean canAccommodateBooking(int numberOfGuests) {
-        return (maxParticipants - bookings.size()) >= numberOfGuests;
+    /** Guests on bookings that still hold a place: pending, paid or confirmed. */
+    public int getBookedGuests() {
+        return bookings.stream()
+                .filter(b -> b.getStatus() == Booking.BookingStatus.PENDING
+                        || b.getStatus() == Booking.BookingStatus.PAID
+                        || b.getStatus() == Booking.BookingStatus.CONFIRMED)
+                .mapToInt(Booking::getNumberOfGuests)
+                .sum();
     }
 
+    public boolean canAccommodateBooking(int numberOfGuests) {
+        if (numberOfGuests <= 0) {
+            return false;
+        }
+        return maxParticipants == null || (maxParticipants - getBookedGuests()) >= numberOfGuests;
+    }
+
+    /**
+     * Adds a new booking. Call before the booking holds a place (i.e. it is not in the list yet).
+     * Cancelling or refunding a booking frees its places through its status; it stays in the list.
+     */
     public void addBooking(Booking booking) {
-        if (canAccommodateBooking(booking.getNumberOfGuests())) {
-            bookings.add(booking);
-            booking.setActivity(this);
-        } else {
+        // identity check: @Data equals/hashCode on Booking <-> Activity would recurse
+        if (bookings.stream().anyMatch(b -> b == booking)) {
+            return;
+        }
+        if (!canAccommodateBooking(booking.getNumberOfGuests())) {
             throw new IllegalStateException("Activity cannot accommodate the requested number of guests");
         }
-    }
-
-    public void cancelBooking(Booking booking) {
-        if (bookings.remove(booking)) {
-            booking.setActivity(null);
-        }
+        bookings.add(booking);
+        booking.setActivity(this);
     }
 
     // Method to calculate average rating

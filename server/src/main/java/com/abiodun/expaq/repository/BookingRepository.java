@@ -105,4 +105,12 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findByUserIdAndStartTimeAfter(UUID userId, LocalDateTime startTime);
     
     List<Booking> findByUserIdAndEndTimeBefore(UUID userId, LocalDateTime endTime);
+
+    // Confirmed bookings whose activity has ended (ready to be marked completed)
+    List<Booking> findByStatusAndEndTimeBefore(BookingStatus status, LocalDateTime endTime);
+
+    // Completed bookings that still have no commission record
+    @Query("SELECT b FROM Booking b WHERE b.status = com.abiodun.expaq.model.Booking.BookingStatus.COMPLETED " +
+           "AND NOT EXISTS (SELECT c FROM Commission c WHERE c.booking = b)")
+    List<Booking> findCompletedWithoutCommission();
 }

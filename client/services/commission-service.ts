@@ -1,286 +1,131 @@
 import { apiClient } from '@/lib/api/client';
+import { isAxiosError } from 'axios';
+
+/**
+ * Commission and payouts.
+ * Commission rate = the host's subscription plan rate (Basic 10%, Premium 8%,
+ * Professional 6%, Enterprise 4%). Hosts withdraw all available earnings at once;
+ * an admin pays the withdrawal and records the transfer reference, or rejects it.
+ */
+
+export type CommissionStatus = 'PENDING' | 'PROCESSED' | 'PAID_OUT' | 'CANCELLED' | 'DISPUTED' | 'ON_HOLD';
+export type WithdrawalStatus = 'PENDING' | 'PAID' | 'REJECTED';
 
 export interface Commission {
   id: string;
+  bookingId: string | null;
+  hostId: string | null;
+  hostName: string | null;
+  activityId: string | null;
+  activityTitle: string | null;
   bookingAmount: number;
   commissionRate: number;
   commissionAmount: number;
   hostEarnings: number;
-  status: 'PENDING' | 'PROCESSED' | 'PAID_OUT' | 'CANCELLED' | 'DISPUTED' | 'ON_HOLD';
-  processedAt?: string;
-  paidOutAt?: string;
+  status: CommissionStatus;
+  withdrawalId: string | null;
+  processedAt: string | null;
+  paidOutAt: string | null;
   createdAt: string;
-  updatedAt: string;
-  notes?: string;
-  paymentReference?: string;
-  booking: {
-    id: string;
-    totalAmount: number;
-    bookingDate: string;
-  };
-  activity: {
-    id: string;
-    title: string;
-    location: string;
-  };
 }
 
-export interface CommissionSummary {
-  totalEarnings: number;
-  pendingEarnings: number;
+export interface HostCommissionSummary {
+  availableBalance: number;
+  pendingWithdrawal: number;
   paidOutEarnings: number;
+  totalEarnings: number;
   totalCommissions: number;
-  pendingCommissions: number;
   paidCommissions: number;
-  recentEarnings: number;
+  hasPendingWithdrawal: boolean;
+  plan: 'BASIC' | 'PREMIUM' | 'PROFESSIONAL' | 'ENTERPRISE';
+  planName: string;
+  commissionRate: number;
 }
 
-export interface CommissionAnalytics {
-  totalCommissions: number;
-  totalCommissionAmount: number;
-  totalHostEarnings: number;
-  averageCommissionRate: number;
-  monthlyData?: Array<{
-    year: number;
-    month: number;
-    totalCommission: number;
-    totalHostEarnings: number;
-    count: number;
-  }>;
-  topEarningHosts?: Array<{
-    host: any;
-    totalEarnings: number;
-    commissionCount: number;
-  }>;
+export interface Withdrawal {
+  id: string;
+  hostId: string | null;
+  hostName: string | null;
+  hostEmail: string | null;
+  amount: number;
+  method: string;
+  details: string | null;
+  status: WithdrawalStatus;
+  adminNote: string | null;
+  paymentReference: string | null;
+  commissionCount: number;
+  requestedAt: string;
+  processedAt: string | null;
+}
+
+export interface Page<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  size: number;
+}
+
+/** The server's error message, or a fallback. */
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  if (isAxiosError(error)) {
+    const data = error.response?.data as { message?: string } | string | undefined;
+    if (typeof data === 'string' && data) return data;
+    if (data && typeof data === 'object' && data.message) return data.message;
+  }
+  return fallback;
 }
 
 export const commissionService = {
-  /**
-   * Get host commissions with pagination
-   */
-  getHostCommissions: async (page = 0, size = 20, status?: string): Promise<{ content: Commission[], totalElements: number }> => {
-    try {
-      const params = new URLSearchParams({
-        page: page.toString(),
-        size: size.toString(),
-      });
-      
-      if (status) {
-        params.append('status', status);
-      }
-      
-      const response = await apiClient.get<{ content: Commission[], totalElements: number }>(`/api/commissions/host?${params}`);
-      console.log('Host commissions response:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching host commissions:', error);
-      return { content: [], totalElements: 0 };
-    }
+  // ---- host
+  getHostSummary: async (): Promise<HostCommissionSummary> =>
+    (await apiClient.get<HostCommissionSummary>('/api/commissions/host/summary')).data,
+
+  getHostCommissions: async (page = 0, size = 20, status?: CommissionStatus): Promise<Page<Commission>> => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (status) params.append('status', status);
+    return (await apiClient.get<Page<Commission>>(`/api/commissions/host?${params}`)).data;
   },
 
-  /**
-   * Get host commission summary
-   */
-  getHostCommissionSummary: async (): Promise<CommissionSummary> => {
-    try {
-      const response = await apiClient.get<CommissionSummary>('/api/commissions/host/summary');
-      console.log('Host commission summary:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching host commission summary:', error);
-      return {
-        totalEarnings: 0,
-        pendingEarnings: 0,
-        paidOutEarnings: 0,
-        totalCommissions: 0,
-        pendingCommissions: 0,
-        paidCommissions: 0,
-        recentEarnings: 0,
-      };
-    }
+  getHostWithdrawals: async (): Promise<Withdrawal[]> =>
+    (await apiClient.get<Withdrawal[]>('/api/commissions/host/withdrawals')).data,
+
+  /** Withdraws the host's whole available balance. */
+  requestWithdrawal: async (method: string, details: string): Promise<Withdrawal> =>
+    (await apiClient.post<Withdrawal>('/api/commissions/host/withdraw-request', { method, details })).data,
+
+  // ---- public
+  getPlanRates: async (): Promise<Record<string, number>> =>
+    (await apiClient.get<Record<string, number>>('/api/commissions/rates')).data,
+
+  // ---- admin
+  getWithdrawals: async (status?: WithdrawalStatus): Promise<Withdrawal[]> => {
+    const query = status ? `?status=${status}` : '';
+    return (await apiClient.get<Withdrawal[]>(`/api/commissions/admin/withdrawals${query}`)).data;
   },
 
-  /**
-   * Get host earnings breakdown
-   */
-  getHostEarnings: async (period = 'month'): Promise<any> => {
-    try {
-      const response = await apiClient.get<any>(`/api/commissions/host/earnings?period=${period}`);
-      console.log('Host earnings:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching host earnings:', error);
-      return {};
-    }
-  },
+  markWithdrawalPaid: async (withdrawalId: string, reference: string): Promise<Withdrawal> =>
+    (await apiClient.post<Withdrawal>(`/api/commissions/admin/withdrawals/${withdrawalId}/pay`, { reference })).data,
 
-  /**
-   * Create withdrawal request
-   */
-  createWithdrawalRequest: async (amount: number, method: string, details: string): Promise<boolean> => {
-    try {
-      const response = await apiClient.post<string>('/api/commissions/host/withdraw-request', {
-        amount,
-        method,
-        details,
-      });
-      console.log('Withdrawal request created:', response.data);
-      return true;
-    } catch (error) {
-      console.error('Error creating withdrawal request:', error);
-      return false;
-    }
-  },
+  rejectWithdrawal: async (withdrawalId: string, reason: string): Promise<Withdrawal> =>
+    (await apiClient.post<Withdrawal>(`/api/commissions/admin/withdrawals/${withdrawalId}/reject`, { reason })).data,
 
-  /**
-   * Get host withdrawal history
-   */
-  getHostWithdrawals: async (): Promise<any[]> => {
-    try {
-      const response = await apiClient.get<any[]>('/api/commissions/host/withdrawals');
-      console.log('Host withdrawals:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching host withdrawals:', error);
-      return [];
-    }
-  },
-
-  /**
-   * Get current commission rates
-   */
-  getCommissionRates: async (): Promise<Record<string, number>> => {
-    try {
-      const response = await apiClient.get<Record<string, number>>('/api/commissions/rates');
-      console.log('Commission rates:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching commission rates:', error);
-      return {};
-    }
-  },
-
-  // Admin-only functions
-  /**
-   * Get all commissions (admin only)
-   */
-  getAllCommissions: async (page = 0, size = 20, status?: string, hostId?: string): Promise<{ content: Commission[], totalElements: number }> => {
-    try {
-      const params = new URLSearchParams({
-        page: page.toString(),
-        size: size.toString(),
-      });
-      
-      if (status) {
-        params.append('status', status);
-      }
-      
-      if (hostId) {
-        params.append('hostId', hostId);
-      }
-      
-      const response = await apiClient.get<{ content: Commission[], totalElements: number }>(`/api/commissions/admin/all?${params}`);
-      console.log('All commissions response:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching all commissions:', error);
-      return { content: [], totalElements: 0 };
-    }
-  },
-
-  /**
-   * Get platform commission summary (admin only)
-   */
-  getPlatformCommissionSummary: async (period?: string): Promise<any> => {
-    try {
-      const params = period ? `?period=${period}` : '';
-      const response = await apiClient.get<any>(`/api/commissions/admin/summary${params}`);
-      console.log('Platform commission summary:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching platform commission summary:', error);
-      return {};
-    }
-  },
-
-  /**
-   * Process commission for booking (admin only)
-   */
-  processCommission: async (bookingId: string): Promise<boolean> => {
-    try {
-      const response = await apiClient.post<string>(`/api/commissions/process/${bookingId}`);
-      console.log('Commission processed:', response.data);
-      return true;
-    } catch (error) {
-      console.error('Error processing commission:', error);
-      return false;
-    }
-  },
-
-  /**
-   * Mark commission as paid out (admin only)
-   */
-  markAsPaidOut: async (commissionId: string): Promise<boolean> => {
-    try {
-      const response = await apiClient.post<string>(`/api/commissions/admin/payout/${commissionId}`);
-      console.log('Commission marked as paid out:', response.data);
-      return true;
-    } catch (error) {
-      console.error('Error marking commission as paid out:', error);
-      return false;
-    }
-  },
-
-  /**
-   * Process bulk payout (admin only)
-   */
-  processBulkPayout: async (commissionIds: string[]): Promise<{ success: boolean; message: string }> => {
-    try {
-      const response = await apiClient.post<string>('/api/commissions/admin/bulk-payout', commissionIds);
-      console.log('Bulk payout processed:', response.data);
-      return { success: true, message: response.data };
-    } catch (error) {
-      console.error('Error processing bulk payout:', error);
-      return { success: false, message: 'Failed to process bulk payout' };
-    }
-  },
-
-  /**
-   * Update commission rates (admin only)
-   */
-  updateCommissionRates: async (rates: Record<string, number>): Promise<boolean> => {
-    try {
-      const response = await apiClient.post<string>('/api/commissions/admin/rates', rates);
-      console.log('Commission rates updated:', response.data);
-      return true;
-    } catch (error) {
-      console.error('Error updating commission rates:', error);
-      return false;
-    }
-  },
-
-  /**
-   * Get commission analytics (admin only)
-   */
-  getCommissionAnalytics: async (period?: string, groupBy?: string): Promise<CommissionAnalytics> => {
-    try {
-      const params = new URLSearchParams();
-      if (period) params.append('period', period);
-      if (groupBy) params.append('groupBy', groupBy);
-      
-      const response = await apiClient.get<CommissionAnalytics>(`/api/commissions/admin/analytics?${params}`);
-      console.log('Commission analytics:', response.data);
-      return response.data;
-    } catch (error) {
-      console.error('Error fetching commission analytics:', error);
-      return {
-        totalCommissions: 0,
-        totalCommissionAmount: 0,
-        totalHostEarnings: 0,
-        averageCommissionRate: 0,
-      };
-    }
-  },
+  getPlatformSummary: async (): Promise<Record<string, number>> =>
+    (await apiClient.get<Record<string, number>>('/api/commissions/admin/summary')).data,
 };
 
-export default commissionService;
+export const PLAN_LABELS: Record<string, string> = {
+  BASIC: 'Basic Host',
+  PREMIUM: 'Premium Host',
+  PROFESSIONAL: 'Professional Host',
+  ENTERPRISE: 'Enterprise Host',
+};
+
+/** Payouts are made in naira (Paystack). */
+export function formatNaira(amount: number | null | undefined): string {
+  return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(Number(amount ?? 0));
+}
+
+export function formatRate(rate: number | null | undefined): string {
+  return `${Math.round(Number(rate ?? 0) * 1000) / 10}%`;
+}

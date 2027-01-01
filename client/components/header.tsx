@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { NavigationLink } from "@/components/ui/navigation-link";
 
 import { Navbar } from "@/components/shared/navbar";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ProfileMobile } from "@/components/shared/profile-mobile";
 
 import {
@@ -36,6 +37,9 @@ import {
   MessageSquare,
   Settings,
   LogIn,
+  Bell,
+  LayoutDashboard,
+  Wallet,
 } from "lucide-react";
 import { useMobile } from "@/hooks/use-mobile";
 import { useAuthStore } from "@/lib/store/auth";
@@ -44,7 +48,8 @@ export function Header() {
   const isMobile = useMobile();
   const [showSearch, setShowSearch] = useState(false);
   const router = useRouter();
-  const { user, logout } = useAuthStore();
+  const { user, logout, hasRole } = useAuthStore();
+  const isHost = !!user && hasRole("HOST");
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -198,6 +203,7 @@ export function Header() {
               <span className="sr-only">Search</span>
             </Button>
           )}{" "}
+          {user && <NotificationBell />}
           {!isMobile && user && (
             <NavigationLink href="/favorites">
               <Button variant="ghost" size="icon">
@@ -315,6 +321,28 @@ export function Header() {
                             className="flex items-center gap-2 text-lg font-medium"
                           >
                             <MessageSquare className="h-5 w-5" /> Messages
+                          </NavigationLink>
+                          {isHost && (
+                            <>
+                              <NavigationLink
+                                href="/host/dashboard"
+                                className="flex items-center gap-2 text-lg font-medium"
+                              >
+                                <LayoutDashboard className="h-5 w-5" /> Host dashboard
+                              </NavigationLink>
+                              <NavigationLink
+                                href="/host/earnings"
+                                className="flex items-center gap-2 text-lg font-medium"
+                              >
+                                <Wallet className="h-5 w-5" /> Earnings
+                              </NavigationLink>
+                            </>
+                          )}
+                          <NavigationLink
+                            href="/notifications"
+                            className="flex items-center gap-2 text-lg font-medium"
+                          >
+                            <Bell className="h-5 w-5" /> Notifications
                           </NavigationLink>
                           <NavigationLink
                             href="/settings"

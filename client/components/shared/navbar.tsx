@@ -10,7 +10,8 @@ import { useAuthStore } from '@/lib/store/auth';
 
 export function Navbar() {
   const router = useRouter();
-  const { user, logout } = useAuthStore();
+  const { user, logout, hasRole } = useAuthStore();
+  const isHost = !!user && hasRole('HOST');
 
   const handleLogout = () => {
     logout();
@@ -54,6 +55,46 @@ export function Navbar() {
                             } block px-4 py-2 text-sm text-gray-700`}
                           >
                             Your Profile
+                          </Link>
+                        )}
+                      </Menu.Item>
+                      {isHost && (
+                        <>
+                      <Menu.Item>
+                        {({ active }) => (
+                          <Link
+                            href="/host/dashboard"
+                            className={`${
+                              active ? 'bg-gray-100' : ''
+                            } block px-4 py-2 text-sm text-gray-700`}
+                          >
+                            Host dashboard
+                          </Link>
+                        )}
+                      </Menu.Item>
+                      <Menu.Item>
+                        {({ active }) => (
+                          <Link
+                            href="/host/earnings"
+                            className={`${
+                              active ? 'bg-gray-100' : ''
+                            } block px-4 py-2 text-sm text-gray-700`}
+                          >
+                            Earnings
+                          </Link>
+                        )}
+                      </Menu.Item>
+                        </>
+                      )}
+                      <Menu.Item>
+                        {({ active }) => (
+                          <Link
+                            href="/notifications"
+                            className={`${
+                              active ? 'bg-gray-100' : ''
+                            } block px-4 py-2 text-sm text-gray-700`}
+                          >
+                            Notifications
                           </Link>
                         )}
                       </Menu.Item>

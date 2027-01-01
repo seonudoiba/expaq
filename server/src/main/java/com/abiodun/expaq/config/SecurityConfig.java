@@ -42,7 +42,9 @@ public class SecurityConfig {
             "/api/public/**",
             "/swagger-ui/**",
             "/v3/api-docs/**",
-            "/error"
+            "/error",
+            // Called by Paystack and Stripe; each request is checked by its signature instead
+            "/api/webhooks/**"
     );
     private static final String[] PUBLIC_GET_ENDPOINTS = {
             "/api/activities/**",

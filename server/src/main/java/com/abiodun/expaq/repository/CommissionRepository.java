@@ -3,7 +3,9 @@ package com.abiodun.expaq.repository;
 import com.abiodun.expaq.model.Commission;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -47,6 +49,19 @@ public interface CommissionRepository extends JpaRepository<Commission, UUID> {
     
     @Query("SELECT COUNT(c) FROM Commission c WHERE c.host.id = :hostId AND c.status = :status")
     long countByHostIdAndStatus(@Param("hostId") UUID hostId, @Param("status") Commission.CommissionStatus status);
+
+    long countByHostId(UUID hostId);
+
+    // Earnings a host can withdraw: processed and not yet claimed by a withdrawal
+    @Query("SELECT SUM(c.hostEarnings) FROM Commission c WHERE c.host.id = :hostId AND c.status = 'PROCESSED' AND c.withdrawal IS NULL")
+    BigDecimal sumAvailableHostEarnings(@Param("hostId") UUID hostId);
+
+    // Locks the rows so two withdrawal requests at the same moment cannot claim the same earnings
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Commission c WHERE c.host.id = :hostId AND c.status = 'PROCESSED' AND c.withdrawal IS NULL")
+    List<Commission> findAvailableForWithdrawal(@Param("hostId") UUID hostId);
+
+    List<Commission> findByWithdrawalId(UUID withdrawalId);
     
     // Platform commission summaries
     @Query("SELECT SUM(c.commissionAmount) FROM Commission c WHERE c.status = :status")

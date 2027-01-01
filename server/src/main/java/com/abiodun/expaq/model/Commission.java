@@ -3,7 +3,9 @@ package com.abiodun.expaq.model;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import org.hibernate.annotations.GenericGenerator;
 
 import java.math.BigDecimal;
@@ -68,7 +70,14 @@ public class Commission {
     
     @Column(name = "payment_reference")
     private String paymentReference;
-    
+
+    /** The withdrawal that claimed this commission's host earnings, if any. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "withdrawal_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Withdrawal withdrawal;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
